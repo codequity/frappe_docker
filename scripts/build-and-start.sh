@@ -65,6 +65,9 @@ docker buildx build \
   --build-arg="FRAPPE_PATH=https://github.com/frappe/frappe" \
   --build-arg="FRAPPE_BRANCH=$FRAPPE_BRANCH" \
   --build-arg="CACHE_BUST=$CACHE_BUST" \
+  --build-arg="UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT:-300}" \
+  --build-arg="UV_HTTP_RETRIES=${UV_HTTP_RETRIES:-10}" \
+  --build-arg="UV_CONCURRENT_DOWNLOADS=${UV_CONCURRENT_DOWNLOADS:-4}" \
   --secret="id=apps_json,src=$APPS_FILE" \
   --tag="$IMAGE" \
   --file=images/layered/Containerfile \
