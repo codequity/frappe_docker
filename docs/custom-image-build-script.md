@@ -1,23 +1,28 @@
 # Build and run a custom Frappe image
 
 This setup uses the official Frappe Docker layered-image build process and
-upstream `images/layered/Containerfile`. Custom apps are defined in the
+upstream `images/layered/Containerfile`. Applications are defined in the
 root-level `apps.json` manifest and baked into the image.
 
 ## 1. Define the apps
 
-```sh
-cp apps.json.example apps.json
-```
+The checked-in `apps.json` contains these app sources:
 
-Add each app repository and compatible branch, tag, or commit to `apps.json`.
-Keep app versions compatible with Frappe and prefer immutable tags or commit
-SHAs for repeatable builds.
+| App | Repository branch | Frappe app name |
+| --- | --- | --- |
+| ERPNext | `frappe/erpnext:version-16` | `erpnext` |
+| Solvronix Desk | `Solvronix/Solvronix-Desk:main` | `solvronix_desk` |
+| India Compliance | `resilient-tech/india-compliance:version-16` | `india_compliance` |
+| DemoGen | `thava/erpnext_demo_gen:main` | `erpnext_demo_gen` |
+
+The India Compliance v16 branch declares Frappe and ERPNext v16 compatibility.
+DemoGen's README requires Frappe and ERPNext v16. DemoGen also requires India
+Compliance for Indian demo generation.
 
 ## 2. Build and start with one command
 
-All helper scripts are organized under `scripts/`. Run the build helper from
-the repository root:
+All helper scripts are organized under `scripts/`. Run the helper from the
+repository root:
 
 ```sh
 chmod +x scripts/build-and-start.sh
@@ -35,34 +40,68 @@ HTTP timeout, 10 retries, and 4 concurrent downloads by default. Override
 these with `UV_HTTP_TIMEOUT`, `UV_HTTP_RETRIES`, and
 `UV_CONCURRENT_DOWNLOADS` if your network requires different settings.
 
-## 3. Service-specific scripts
+## 3. Service-specific scripts and app installation
 
 The Compose file keeps service definitions close to upstream PWD. Setup logic
-is kept in separate scripts under `scripts/`:
+is in separate scripts under `scripts/`:
 
-- `configurator` runs `scripts/custom-config.sh` to write shared database,
-  Redis, Socket.IO, and backend settings with `bench set-config`.
-- `create-site` runs `scripts/create-site.sh` to wait for the database and
-  Redis services and create the default `frontend` site with ERPNext if it
-  does not already exist.
+- `configurator` runs `scripts/custom-config.sh` for database, Redis,
+  Socket.IO, and backend settings.
+- `create-site` runs `scripts/create-site.sh` to wait for dependencies,
+  create the site if absent, and install bundled applications.
 
-Both scripts are mounted read-only into their respective one-shot services.
-The site creation script retains local PWD defaults: site `frontend`, admin
-password `admin`, and database root password `admin`. Change these before
-using the stack beyond local evaluation.
+The site script installs apps in dependency order:
+1. ERPNext is installed during site creation.
+2. `solvronix_desk`
+3. `india_compliance`
+4. `erpnext_demo_gen`
 
-The layered image includes apps listed in `apps.json`; the site-creation
-script explicitly installs ERPNext. Additional custom apps are not
-automatically installed into the site.
+It checks `bench list-apps` before each install, so rerunning the setup skips
+apps that are already installed. For an existing site, it installs missing
+apps without recreating the site.
 
-## 4. Access and updates
+**DemoGen country guidance:** DemoGen requires India Compliance for Indian
+demos. Its README advises using a separate site without India Compliance for
+US, UAE, and Germany demos because India Compliance validates shared parties
+and items site-wide. This default stack includes India Compliance and is
+therefore intended for the India use case.
 
-Open `http://localhost:8080` after the containers are ready.
+PWD defaults are site `frontend`, admin password `admin`, and database root
+password `admin`. Override `SITE_NAME`, `ADMIN_PASSWORD`, and
+`DB_ROOT_PASSWORD` in the Compose environment before using beyond local
+evaluation. Do not use the defaults in a production environment.
 
-Change app refs in `apps.json` and rerun `./scripts/build-and-start.sh` to
-rebuild the image. For an existing site after updating the image, run:
+## 4. Access and DemoGen usage
+
+Open `http://localhost:8080` after the containers are ready. DemoGen is
+available in the Desk apps screen or at `/desk/demo-gen`.
+
+For an India-configured site:
 
 ```sh
+docker compose -f pwd.yml exec backend bench --site frontend demo-gen install --country IN --size small
+docker compose -f pwd.yml exec backend bench --site frontend demo-gen verify
+```
+
+Remove generated demo data when finished:
+
+```sh
+docker compose -f pwd.yml exec backend bench --site frontend demo-gen uninstall
+```
+
+DemoGen uninstall removes the generated demo company and its data, including
+transactions manually added to that demo company. Review upstream DemoGen
+documentation before using it on a site with important data.
+
+## 5. Updating apps
+
+Change app refs in `apps.json` and rerun `./scripts/build-and-start.sh`.
+The manifest hash invalidates the relevant build layer. For an existing site
+after updating app code, recreate the one-shot setup service to install any
+missing bundled apps, then migrate:
+
+```sh
+docker compose -f pwd.yml up -d --force-recreate create-site
 docker compose -f pwd.yml exec backend bench --site frontend migrate
 ```
 
