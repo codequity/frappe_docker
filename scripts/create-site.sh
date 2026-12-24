@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Wait for shared services and create the default PWD site when it is absent.
+# Wait for shared services, create the default PWD site, and install bundled apps.
 set -Eeuo pipefail
 
 cd "${BENCH_DIR:-/home/frappe/frappe-bench}"
+
+SITE_NAME="${SITE_NAME:-frontend}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
+DB_ROOT_PASSWORD="${DB_ROOT_PASSWORD:-admin}"
 
 wait-for-it -t 120 db:3306
 wait-for-it -t 120 redis-cache:6379
@@ -21,13 +25,31 @@ until [[ -n "$(grep -hs '^' sites/common_site_config.json | jq -r '.db_host // e
 done
 
 echo "sites/common_site_config.json found"
-if [[ -d sites/frontend ]]; then
-  echo "Site frontend already exists, skipping creation"
-else
-  bench new-site --mariadb-user-host-login-scope='%' \
-    --admin-password=admin \
+if [[ ! -d "sites/$SITE_NAME" ]]; then
+  bench new-site "$SITE_NAME" --mariadb-user-host-login-scope='%' \
+    --admin-password="$ADMIN_PASSWORD" \
     --db-root-username=root \
-    --db-root-password=admin \
+    --db-root-password="$DB_ROOT_PASSWORD" \
     --install-app erpnext \
-    --set-default frontend
+    --set-default
+else
+  echo "Site $SITE_NAME already exists, skipping creation"
 fi
+
+# Install bundled applications in dependency order. ERPNext is installed at site
+# creation; India Compliance precedes DemoGen for Indian demo functionality.
+install_app_if_missing() {
+  local app="$1"
+  if bench --site "$SITE_NAME" list-apps | grep -Fxq "$app"; then
+    echo "$app is already installed on $SITE_NAME"
+  else
+    echo "Installing $app on $SITE_NAME..."
+    bench --site "$SITE_NAME" install-app "$app"
+  fi
+}
+
+install_app_if_missing solvronix_desk
+install_app_if_missing india_compliance
+install_app_if_missing erpnext_demo_gen
+
+echo "All bundled applications are installed on $SITE_NAME."
