@@ -88,11 +88,20 @@ services:
             exit 1;
           fi;
         done;
-        if [ -d "sites/$$SITE_NAME" ]; then
-          echo "Site $$SITE_NAME already exists, skipping creation";
+        if [ -d "sites/$SITE_NAME" ]; then
+          echo "Site $SITE_NAME already exists, skipping creation";
         else
-          bench new-site --mariadb-user-host-login-scope='%' --admin-password="$$ADMIN_PASSWORD" --db-root-username=root --db-root-password="$$DB_ROOT_PASSWORD" --install-app erpnext --set-default "$$SITE_NAME";
+          bench new-site --mariadb-user-host-login-scope='%' --admin-password="$ADMIN_PASSWORD" --db-root-username=root --db-root-password="$DB_ROOT_PASSWORD" --install-app erpnext --set-default "$SITE_NAME";
         fi;
+        for app_path in apps/*; do
+          [ -d "$app_path" ] || continue;
+          app_name=`basename "$app_path"`;
+          case "$app_name" in frappe|erpnext) continue ;; esac;
+          if ! bench --site "$SITE_NAME" list-apps | grep -Fxq "$app_name"; then
+            bench --site "$SITE_NAME" install-app "$app_name";
+          fi;
+        done;
+        bench --site "$SITE_NAME" migrate;
 
   db:
     image: mariadb:11.8
