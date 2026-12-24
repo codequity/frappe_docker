@@ -106,5 +106,41 @@ new image:
 bench --site your-site migrate
 ```
 
-See the upstream [Frappe Docker build setup](https://github.com/frappe/frappe_docker/blob/main/docs/02-setup/02-build-setup.md)
-for the underlying image build options.
+See the upstream [Frappe Docker build setup](https://github.com/frappe/frappe_docker/blob/main/docs/02-setup/02-build-setup.md) for the underlying image build options.
+
+
+## 5. Configure the PWD stack at startup
+
+The PWD Compose stack runs `scripts/configure-erpnext.sh` from its
+`configurator` service. This is a runtime setup script, not an image build
+script. It waits for MariaDB and Redis, writes the global Frappe connection
+settings, fetches any app repositories missing from the bench, creates the
+site if necessary, installs apps that are not already installed, and runs
+site migration.
+
+Prepare the runtime manifest before starting Compose:
+
+```sh
+cp apps.json.example apps.json
+# Edit apps.json and replace the sample custom app with your real app.
+docker compose -f pwd.yml up -d
+```
+
+Each manifest entry must have `name`, `url`, and `branch`. The `name`
+must match the Python/Frappe app module name. The `name` field can be omitted
+when the repository name matches the app module name. The manifest is mounted
+read-only into the configurator container.
+
+Set `DB_ROOT_PASSWORD`, `ADMIN_PASSWORD`, and `SITE_NAME` through the
+environment (or a Compose `.env` file) rather than editing the script. The
+defaults in this PWD example are for local development only.
+
+The configurator is designed to be rerun: it skips app directories and site
+creation that already exist, skips apps already installed on the site, and
+runs migration on each successful configuration. It does not automatically
+pull updates into an app directory that already exists. To update an app
+branch, use a controlled update/rebuild workflow rather than deleting app
+code from a live bench.
+
+For private app repositories, configure Git authentication/SSH for the
+configurator container; do not put tokens in `apps.json`.
