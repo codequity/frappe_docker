@@ -1,6 +1,5 @@
 [
   {
-    "name": "erpnext",
     "url": "https://github.com/frappe/erpnext",
     "branch": "version-16"
   }
