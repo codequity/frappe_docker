@@ -33,7 +33,6 @@ bench set-config -g redis_socketio "redis://${REDIS_QUEUE_HOST:-redis-queue}:637
 bench set-config -gp socketio_port "${SOCKETIO_PORT:-9000}"
 bench set-config -g webserver_host backend
 bench set-config -gp webserver_port 8000
-jq -r '.[].url' "$APPS_FILE" | sed 's#^.*/##; s#\.git$##' > sites/apps.txt
 
 echo "Fetching application sources (existing app directories are retained)..."
 while IFS=$'\t' read -r app_name app_url app_branch; do
@@ -45,6 +44,7 @@ while IFS=$'\t' read -r app_name app_url app_branch; do
     echo "App $app_name already exists; skipping fetch"
   fi
 done < <(jq -r '.[] | [(.name // (.url | split("/")[-1] | sub("\\.git$"; ""))), .url, .branch] | @tsv' "$APPS_FILE")
+ls -1 apps > sites/apps.txt
 
 if [[ ! -d "sites/$SITE_NAME" ]]; then
   echo "Creating site $SITE_NAME..."
