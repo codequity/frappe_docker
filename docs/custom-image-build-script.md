@@ -10,29 +10,18 @@ root-level `apps.json` manifest and baked into the image.
 cp apps.json.example apps.json
 ```
 
-Add each app repository and compatible branch, tag, or commit:
-
-```json
-[
-  {
-    "url": "https://github.com/frappe/erpnext",
-    "branch": "version-16"
-  },
-  {
-    "url": "https://github.com/your-org/your-custom-app",
-    "branch": "version-16"
-  }
-]
-```
-
-Keep app versions compatible with Frappe. Prefer immutable tags or commit
-SHAs for repeatable builds. Do not put credentials in repository URLs.
+Add each app repository and compatible branch, tag, or commit to `apps.json`.
+Keep app versions compatible with Frappe and prefer immutable tags or commit
+SHAs for repeatable builds.
 
 ## 2. Build and start with one command
 
+All helper scripts are organized under `scripts/`. Run the build helper from
+the repository root:
+
 ```sh
-chmod +x build-and-start.sh
-./build-and-start.sh
+chmod +x scripts/build-and-start.sh
+./scripts/build-and-start.sh
 ```
 
 The script starts Docker when possible, waits for the daemon, verifies Buildx,
@@ -45,30 +34,30 @@ Optional variables: `IMAGE_NAME`, `IMAGE_TAG`, `FRAPPE_BRANCH`,
 
 ## 3. Service-specific scripts
 
-The Compose file keeps service definitions close to upstream PWD. Services
-that need multi-step shell logic call separate root-level scripts:
+The Compose file keeps service definitions close to upstream PWD. Setup logic
+is kept in separate scripts under `scripts/`:
 
-- `configurator` runs `custom-config.sh`, which writes shared database,
+- `configurator` runs `scripts/custom-config.sh` to write shared database,
   Redis, Socket.IO, and backend settings with `bench set-config`.
-- `create-site` runs `create-site.sh`, which waits for the database and
-  Redis services, waits for the shared bench configuration, and creates the
-  default `frontend` site with ERPNext if it does not already exist.
+- `create-site` runs `scripts/create-site.sh` to wait for the database and
+  Redis services and create the default `frontend` site with ERPNext if it
+  does not already exist.
 
 Both scripts are mounted read-only into their respective one-shot services.
-The site creation script retains the upstream PWD defaults: site `frontend`,
-admin password `admin`, and database root password `admin`. Change these
-before using the stack beyond local evaluation.
+The site creation script retains local PWD defaults: site `frontend`, admin
+password `admin`, and database root password `admin`. Change these before
+using the stack beyond local evaluation.
 
-The layered image includes the apps listed in `apps.json`; the current
-site-creation script explicitly installs ERPNext. It does not automatically
-install every additional custom app into the site.
+The layered image includes apps listed in `apps.json`; the site-creation
+script explicitly installs ERPNext. Additional custom apps are not
+automatically installed into the site.
 
 ## 4. Access and updates
 
 Open `http://localhost:8080` after the containers are ready.
 
-Change app refs in `apps.json` and rerun `./build-and-start.sh` to rebuild
-the image. For an existing site after updating the image, run:
+Change app refs in `apps.json` and rerun `./scripts/build-and-start.sh` to
+rebuild the image. For an existing site after updating the image, run:
 
 ```sh
 docker compose -f pwd.yml exec backend bench --site frontend migrate
