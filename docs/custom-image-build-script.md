@@ -126,9 +126,11 @@ cp apps.json.example apps.json
 docker compose -f pwd.yml up -d
 ```
 
-Each manifest entry must have `name`, `url`, and `branch`. The `name`
-must match the Python/Frappe app module name. The `name` field can be omitted
-when the repository name matches the app module name. The manifest is mounted
+Each manifest entry must have `url` and `branch`. You can optionally set
+`name`; it must match the directory created by `bench get-app` and the Frappe
+app module name. Keep the Git repository name and app module name aligned.
+The example manifest includes ERPNext; add your custom app entries before
+starting the stack. The manifest is mounted
 read-only into the configurator container.
 
 Set `DB_ROOT_PASSWORD`, `ADMIN_PASSWORD`, and `SITE_NAME` through the
