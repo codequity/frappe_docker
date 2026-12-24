@@ -40,6 +40,7 @@ while IFS=$'\t' read -r app_name app_url app_branch; do
   if [[ ! -d "apps/$app_name" ]]; then
     echo "Fetching $app_name from $app_url ($app_branch)"
     bench get-app --branch "$app_branch" "$app_url"
+    [[ -d "apps/$app_name" ]] || { echo "Fetched repository did not create apps/$app_name. Set name to the repository/app directory name." >&2; exit 1; }
   else
     echo "App $app_name already exists; skipping fetch"
   fi
