@@ -30,7 +30,10 @@ starts the PWD Compose stack with the locally built image. The manifest
 SHA-256 is used as `CACHE_BUST`.
 
 Optional variables: `IMAGE_NAME`, `IMAGE_TAG`, `FRAPPE_BRANCH`,
-`APPS_FILE`, and `COMPOSE_FILE`.
+`APPS_FILE`, and `COMPOSE_FILE`. Dependency downloads use a 300-second
+HTTP timeout, 10 retries, and 4 concurrent downloads by default. Override
+these with `UV_HTTP_TIMEOUT`, `UV_HTTP_RETRIES`, and
+`UV_CONCURRENT_DOWNLOADS` if your network requires different settings.
 
 ## 3. Service-specific scripts
 
