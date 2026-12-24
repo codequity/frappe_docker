@@ -75,10 +75,10 @@ passwords in `pwd.yml` are intended only for local evaluation.
 
 The `configurator` service writes the shared Frappe database and Redis
 settings. The `create-site` service waits for those settings and creates the
-site with ERPNext installed. Custom apps included in the image are available
-to the site; to install additional apps, add their names to the
-`bench new-site --install-app` command or run `bench --site <site>
-install-app <app>` once the site exists.
+site with ERPNext installed. Custom apps included in the image are automatically installed on the site
+by the `create-site` service (excluding the core `frappe` and `erpnext`
+apps, which are handled by site creation). The service also runs
+`bench migrate` after app installation.
 
 ## 4. Updating apps
 
