@@ -16,6 +16,9 @@ services:
       MARIADB_ROOT_PASSWORD: admin
     depends_on:
       configurator:
+        condition: service_completed_successfully
+
+  configurator:
     image: ${CUSTOM_IMAGE:-codequity/erpnext:16}
     networks:
       - frappe_network
