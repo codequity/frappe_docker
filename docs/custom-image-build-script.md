@@ -1,20 +1,16 @@
 # Build and run a custom Frappe image
 
-This repository follows the official `frappe_docker` image build process.
-Custom apps are installed into the image at build time using the root-level
-`apps.json` manifest and the upstream `images/layered/Containerfile`.
-The Compose stack then configures the bench and creates the site using the
-same inline configurator/create-site pattern as the official PWD setup.
+This setup uses the official Frappe Docker layered-image build process and
+upstream `images/layered/Containerfile`. Custom apps are defined in the
+root-level `apps.json` manifest and baked into the image.
 
 ## 1. Define the apps
-
-Copy the example manifest:
 
 ```sh
 cp apps.json.example apps.json
 ```
 
-Add each app repository and its compatible branch, tag, or commit:
+Add each app repository and compatible branch, tag, or commit:
 
 ```json
 [
@@ -29,70 +25,90 @@ Add each app repository and its compatible branch, tag, or commit:
 ]
 ```
 
-Keep all apps compatible with the selected Frappe version. Prefer immutable
-tags or commit SHAs for reproducible production builds. Do not put credentials
-in repository URLs or commit private tokens.
+Keep app versions compatible with Frappe. Prefer immutable tags or commit
+SHAs for repeatable builds. Do not put credentials in repository URLs.
 
-## 2. Build using the official layered image
+## 2. Build and start with one command
 
-Run the upstream build command from the repository root:
+Make the helper executable and run it:
 
 ```sh
-docker buildx build \
-  --build-arg=FRAPPE_PATH=https://github.com/frappe/frappe \
-  --build-arg=FRAPPE_BRANCH=version-16 \
-  --build-arg=CACHE_BUST="$(sha256sum apps.json | awk '{print $1}')" \
-  --secret=id=apps_json,src=apps.json \
-  --tag=codequity/erpnext:16 \
-  --file=images/layered/Containerfile \
-  --load .
+chmod +x build-and-start.sh
+./build-and-start.sh
 ```
 
-The official Containerfile and prebuilt Frappe base/build images are used
-directly. There is no custom Containerfile or build wrapper to maintain.
-BuildKit passes `apps.json` as a secret, not a build argument.
+The script:
+- Starts Docker Desktop on macOS or attempts to start the Docker service on
+  Linux when the daemon is not running.
+- Waits for the Docker daemon and verifies Buildx.
+- Builds the official layered image using `apps.json` as a BuildKit secret.
+- Uses the manifest SHA-256 as `CACHE_BUST` so changing app definitions
+  invalidates the relevant build layer.
+- Starts the PWD Compose stack with the locally built image.
 
-The manifest hash invalidates the app-install build layer when the manifest
-changes. If you use a moving branch and want to fetch its latest commit without
-changing the manifest, supply a new `CACHE_BUST` value.
+Optional environment variables:
 
-For private repositories, configure BuildKit SSH or Git authentication secrets
-separately.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `IMAGE_NAME` | `codequity/erpnext` | Image repository/name |
+| `IMAGE_TAG` | `16` | Image tag |
+| `FRAPPE_BRANCH` | `version-16` | Frappe branch |
+| `APPS_FILE` | `apps.json` | App manifest |
+| `COMPOSE_FILE` | `pwd.yml` | Compose file |
 
-## 3. Start the PWD stack
-
-Use the locally built image:
+For example:
 
 ```sh
-CUSTOM_IMAGE=codequity/erpnext:16 \
-DB_ROOT_PASSWORD=change-this \
-ADMIN_PASSWORD=change-this \
-docker compose -f pwd.yml up -d
+IMAGE_TAG=16.0.1 ./build-and-start.sh
 ```
 
-You can put these values in a local `.env` file instead. The default
-passwords in `pwd.yml` are intended only for local evaluation.
+For a moving Git branch, change the cache key when you intentionally want to
+fetch its latest commit even though `apps.json` has not changed. You can do
+this by adding a unique `CACHE_BUST` override to the build command; the helper
+currently derives it from the manifest.
 
-The `configurator` service writes the shared Frappe database and Redis
-settings. The `create-site` service waits for those settings and creates the
-site with ERPNext installed. Custom apps included in the image are automatically installed on the site
-by the `create-site` service (excluding the core `frappe` and `erpnext`
-apps, which are handled by site creation). The service also runs
-`bench migrate` after app installation.
+## 3. Custom bench configuration
 
-## 4. Updating apps
+The Compose `configurator` service mounts and runs the root-level
+`custom-config.sh`. This script contains the Frappe `bench set-config`
+commands for database, Redis, Socket.IO, and backend settings. Keeping these
+commands in one script makes the configuration easier to read and maintain.
 
-Rebuild the image after changing app refs in `apps.json`, then recreate the
-Frappe services with the new image and run site migrations:
+The `create-site` service waits for the configurator, creates the site if it
+does not exist, installs custom apps already present in the image, and runs
+`bench migrate`.
+
+## 4. Environment and access
+
+The PWD stack defaults are intended for local evaluation. Set secure values
+before using it beyond local development:
 
 ```sh
-docker compose -f pwd.yml up -d
+DB_ROOT_PASSWORD=change-this
+ADMIN_PASSWORD=change-this
+SITE_NAME=frontend
+```
+
+You can place these in a local `.env` file. Open the application at
+`http://localhost:8080` after the containers are ready.
+
+## 5. Updating apps
+
+Change app refs in `apps.json` and rerun:
+
+```sh
+./build-and-start.sh
+```
+
+The Compose stack does not mount a separate `apps` volume over the app
+directory, so code baked into the image remains visible to every Frappe
+service. Existing sites are migrated by the create-site setup service when
+that service is recreated. For an already-running site after an image update,
+run:
+
+```sh
 docker compose -f pwd.yml exec backend bench --site frontend migrate
 ```
-
-App code is immutable in the image. The Compose stack deliberately does not
-mount a separate `apps` volume over `/home/frappe/frappe-bench/apps`, because
-that would hide the app code installed during the image build.
 
 See the upstream
 [Frappe Docker build setup](https://github.com/frappe/frappe_docker/blob/main/docs/02-setup/02-build-setup.md)
