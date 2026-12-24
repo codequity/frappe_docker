@@ -12,10 +12,13 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: "3306"
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-admin}
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-admin}
+      MYSQL_ROOT_PASSWORD: admin
+      MARIADB_ROOT_PASSWORD: admin
     depends_on:
       configurator:
+        condition: service_completed_successfully
+
+  configurator:
     image: ${CUSTOM_IMAGE:-codequity/erpnext:16}
     networks:
       - frappe_network
@@ -35,6 +38,7 @@ services:
       - ./custom-config.sh:/opt/codequity/custom-config.sh:ro
       - sites:/home/frappe/frappe-bench/sites
       - logs:/home/frappe/frappe-bench/logs
+
   create-site:
     image: ${CUSTOM_IMAGE:-codequity/erpnext:16}
     networks:
@@ -42,52 +46,38 @@ services:
     depends_on:
       configurator:
         condition: service_completed_successfully
-      db:
-        condition: service_healthy
     deploy:
       restart_policy:
         condition: none
     volumes:
       - sites:/home/frappe/frappe-bench/sites
       - logs:/home/frappe/frappe-bench/logs
-    environment:
-      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-admin}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
-      SITE_NAME: ${SITE_NAME:-frontend}
     entrypoint:
       - bash
-      - -ec
+      - -c
     command:
       - >
         wait-for-it -t 120 db:3306;
         wait-for-it -t 120 redis-cache:6379;
         wait-for-it -t 120 redis-queue:6379;
         export start=`date +%s`;
-        until [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".db_host // empty"` ]] &&
-          [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".redis_cache // empty"` ]] &&
+        until [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".db_host // empty"` ]] && \
+          [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".redis_cache // empty"` ]] && \
           [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".redis_queue // empty"` ]];
         do
           echo "Waiting for sites/common_site_config.json to be created";
           sleep 5;
           if (( `date +%s`-start > 120 )); then
-            echo "Could not find sites/common_site_config.json with required keys";
-            exit 1;
-          fi;
+            echo "could not find sites/common_site_config.json with required keys";
+            exit 1
+          fi
         done;
-        if [ -d "sites/$SITE_NAME" ]; then
-          echo "Site $SITE_NAME already exists, skipping creation";
+        echo "sites/common_site_config.json found";
+        if [ -d "sites/frontend" ]; then
+          echo "Site frontend already exists, skipping creation";
         else
-          bench new-site --mariadb-user-host-login-scope='%' --admin-password="$ADMIN_PASSWORD" --db-root-username=root --db-root-password="$DB_ROOT_PASSWORD" --install-app erpnext --set-default "$SITE_NAME";
+          bench new-site --mariadb-user-host-login-scope='%' --admin-password=admin --db-root-username=root --db-root-password=admin --install-app erpnext --set-default frontend;
         fi;
-        for app_path in apps/*; do
-          [ -d "$app_path" ] || continue;
-          app_name=`basename "$app_path"`;
-          case "$app_name" in frappe|erpnext) continue ;; esac;
-          if ! bench --site "$SITE_NAME" list-apps | grep -Fxq "$app_name"; then
-            bench --site "$SITE_NAME" install-app "$app_name";
-          fi;
-        done;
-        bench --site "$SITE_NAME" migrate;
 
   db:
     image: mariadb:11.8
@@ -108,8 +98,8 @@ services:
       - --skip-character-set-client-handshake
       - --innodb-snapshot-isolation=OFF
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-admin}
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-admin}
+      MYSQL_ROOT_PASSWORD: admin
+      MARIADB_ROOT_PASSWORD: admin
     volumes:
       - db-data:/var/lib/mysql
 
@@ -129,7 +119,7 @@ services:
     stop_grace_period: 10s
     environment:
       BACKEND: backend:8000
-      FRAPPE_SITE_NAME_HEADER: ${SITE_NAME:-frontend}
+      FRAPPE_SITE_NAME_HEADER: frontend
       SOCKETIO: websocket:9000
       UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
       UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
