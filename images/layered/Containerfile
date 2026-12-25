@@ -8,12 +8,16 @@ FROM ${FRAPPE_IMAGE_PREFIX}/build:${FRAPPE_BRANCH} AS builder
 ARG FRAPPE_BRANCH=version-16
 ARG FRAPPE_PATH=https://github.com/frappe/frappe
 ARG CACHE_BUST=""
+ARG UV_HTTP_TIMEOUT=300
+ARG UV_HTTP_RETRIES=10
+ARG UV_CONCURRENT_DOWNLOADS=4
 
 USER frappe
 
 # Apply group permissions after app installation and cleanup, before the runtime COPY.
 RUN --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=0 \
   : "${CACHE_BUST}" && \
+  export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT}" UV_HTTP_RETRIES="${UV_HTTP_RETRIES}" UV_CONCURRENT_DOWNLOADS="${UV_CONCURRENT_DOWNLOADS}" && \
   export APP_INSTALL_ARGS="" && \
   if [ -f /opt/frappe/apps.json ] && [ -s /opt/frappe/apps.json ]; then \
     export APP_INSTALL_ARGS="--apps_path=/opt/frappe/apps.json"; \

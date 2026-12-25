@@ -1,6 +1,6 @@
 services:
   backend:
-    image: frappe/erpnext:v16.64.1
+    image: ${CUSTOM_IMAGE:-codequity/erpnext:16}
     networks:
       - frappe_network
     deploy:
@@ -19,7 +19,7 @@ services:
         condition: service_completed_successfully
 
   configurator:
-    image: frappe/erpnext:v16.64.1
+    image: ${CUSTOM_IMAGE:-codequity/erpnext:16}
     networks:
       - frappe_network
     deploy:
@@ -27,18 +27,7 @@ services:
         condition: none
     entrypoint:
       - bash
-      - -ec
-    command:
-      - >
-        ls -1 apps > sites/apps.txt;
-        bench set-config -g db_host $$DB_HOST;
-        bench set-config -gp db_port $$DB_PORT;
-        bench set-config -g redis_cache "redis://$$REDIS_CACHE";
-        bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
-        bench set-config -g redis_socketio "redis://$$REDIS_QUEUE";
-        bench set-config -gp socketio_port $$SOCKETIO_PORT;
-        bench set-config -g webserver_host backend;
-        bench set-config -gp webserver_port 8000;
+      - /opt/codequity/custom-config.sh
     environment:
       DB_HOST: db
       DB_PORT: "3306"
@@ -46,11 +35,12 @@ services:
       REDIS_QUEUE: redis-queue:6379
       SOCKETIO_PORT: "9000"
     volumes:
+      - ./scripts/custom-config.sh:/opt/codequity/custom-config.sh:ro
       - sites:/home/frappe/frappe-bench/sites
       - logs:/home/frappe/frappe-bench/logs
 
   create-site:
-    image: frappe/erpnext:v16.64.1
+    image: ${CUSTOM_IMAGE:-codequity/erpnext:16}
     networks:
       - frappe_network
     depends_on:
@@ -60,34 +50,12 @@ services:
       restart_policy:
         condition: none
     volumes:
+      - ./scripts/create-site.sh:/opt/codequity/create-site.sh:ro
       - sites:/home/frappe/frappe-bench/sites
       - logs:/home/frappe/frappe-bench/logs
     entrypoint:
       - bash
-      - -c
-    command:
-      - >
-        wait-for-it -t 120 db:3306;
-        wait-for-it -t 120 redis-cache:6379;
-        wait-for-it -t 120 redis-queue:6379;
-        export start=`date +%s`;
-        until [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".db_host // empty"` ]] && \
-          [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".redis_cache // empty"` ]] && \
-          [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".redis_queue // empty"` ]];
-        do
-          echo "Waiting for sites/common_site_config.json to be created";
-          sleep 5;
-          if (( `date +%s`-start > 120 )); then
-            echo "could not find sites/common_site_config.json with required keys";
-            exit 1
-          fi
-        done;
-        echo "sites/common_site_config.json found";
-        if [ -d "sites/frontend" ]; then
-          echo "Site frontend already exists, skipping creation";
-        else
-          bench new-site --mariadb-user-host-login-scope='%' --admin-password=admin --db-root-username=root --db-root-password=admin --install-app erpnext --set-default frontend;
-        fi;
+      - /opt/codequity/create-site.sh
 
   db:
     image: mariadb:11.8
@@ -114,7 +82,7 @@ services:
       - db-data:/var/lib/mysql
 
   frontend:
-    image: frappe/erpnext:v16.64.1
+    image: ${CUSTOM_IMAGE:-codequity/erpnext:16}
     networks:
       - frappe_network
     depends_on:
@@ -143,7 +111,7 @@ services:
       - "8080:8080"
 
   queue-long:
-    image: frappe/erpnext:v16.64.1
+    image: ${CUSTOM_IMAGE:-codequity/erpnext:16}
     networks:
       - frappe_network
     deploy:
@@ -165,7 +133,7 @@ services:
         condition: service_completed_successfully
 
   queue-short:
-    image: frappe/erpnext:v16.64.1
+    image: ${CUSTOM_IMAGE:-codequity/erpnext:16}
     networks:
       - frappe_network
     deploy:
@@ -205,7 +173,7 @@ services:
         condition: on-failure
 
   scheduler:
-    image: frappe/erpnext:v16.64.1
+    image: ${CUSTOM_IMAGE:-codequity/erpnext:16}
     networks:
       - frappe_network
     deploy:
@@ -222,7 +190,7 @@ services:
         condition: service_completed_successfully
 
   websocket:
-    image: frappe/erpnext:v16.64.1
+    image: ${CUSTOM_IMAGE:-codequity/erpnext:16}
     networks:
       - frappe_network
     deploy:
